@@ -10,6 +10,17 @@ targets:
     type: application
     platform: iOS
     sources: [Sources]
+    info:                                  # ← ВОТ ЭТОГО НЕ ХВАТАЛО
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: RaceHarness
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yourteam.raceharness
@@ -23,3 +34,4 @@ targets:
       - sdk: IOKit.framework
       - sdk: IOSurface.framework
       - sdk: CoreFoundation.framework
+
