@@ -1,0 +1,23 @@
+name: build-ipa
+on: [push, workflow_dispatch]
+jobs:
+  ipa:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build unsigned (device)
+        run: |
+          xcodebuild -project RaceHarness.xcodeproj -scheme RaceHarness \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package .ipa
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/RaceHarness.app Payload/
+          zip -qry RaceHarness-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RaceHarness-unsigned
+          path: RaceHarness-unsigned.ipa
