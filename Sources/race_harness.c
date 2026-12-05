@@ -55,6 +55,7 @@ typedef struct __IOSurface *IOSurfaceRef;
 extern IOSurfaceRef   IOSurfaceCreate(CFDictionaryRef properties);
 extern kern_return_t  IOSurfaceLock(IOSurfaceRef, uint32_t, uint32_t *);
 extern kern_return_t  IOSurfaceUnlock(IOSurfaceRef, uint32_t, uint32_t *);
+extern uint32_t       IOSurfaceGetID(IOSurfaceRef surface); // <-- ДОБАВИТЬ ЭТУ СТРОКУ
 extern CFStringRef kIOSurfaceWidth;
 extern CFStringRef kIOSurfaceHeight;
 extern CFStringRef kIOSurfaceBytesPerRow;
