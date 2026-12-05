@@ -575,7 +575,7 @@ static int run_one_iteration(const rh_cfg_t *cfg, uint64_t delay_us, int *out_ma
 
     if (want_p2) {
         c.set2_ret = kern_set_notify(c.conn);
-        rlog("P2 set_notify post-close rc=%d", c->set2_ret);
+        rlog("P2 set_notify post-close rc=%d", c.set2_ret);
         if (c.set2_ret == RH_KERN_SUCCESS) *out_mask |= OUT_WIN_P2_RC0;
         else                              *out_mask |= OUT_PORT_DEAD;
     }
