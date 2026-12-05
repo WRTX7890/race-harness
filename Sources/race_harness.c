@@ -18,8 +18,9 @@
   #include <CoreFoundation/CoreFoundation.h>
   #include <IOKit/IOKitLib.h>
   #ifndef kIOMainPortDefault
-    #define kIOMainPortDefault kIOMasterPortDefault
-  #endif
+#define kIOMainPortDefault MACH_PORT_NULL   /* iOS: kIOMasterPortDefault unavailable */
+#endif
+
   #if __has_include(<IOSurface/IOSurface.h>)
     #include <IOSurface/IOSurface.h>
   #elif __has_include(<IOSurface/IOSurfaceAPI.h>)
