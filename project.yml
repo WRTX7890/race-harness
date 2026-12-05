@@ -1,0 +1,25 @@
+name: RaceHarness
+options:
+  bundleIdPrefix: com.yourteam
+  deploymentTarget: { iOS: "16.0" }
+schemes:
+  RaceHarness:
+    build: { targets: { RaceHarness: all } }
+targets:
+  RaceHarness:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yourteam.raceharness
+        SWIFT_VERSION: "5.9"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/RaceHarness-Bridging-Header.h
+        GCC_PREPROCESSOR_DEFINITIONS: ["RH_NO_MAIN=1"]
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
+    dependencies:
+      - sdk: IOKit.framework
+      - sdk: IOSurface.framework
+      - sdk: CoreFoundation.framework
