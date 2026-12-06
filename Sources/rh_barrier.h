@@ -18,14 +18,17 @@ static inline int rh_barrier_impl_init(
     int count
 )
 {
-    pthread_mutex_init(&barrier->mutex, NULL);
-    pthread_cond_init(&barrier->cond, NULL);
+    int rc1;
+    int rc2;
+
+    rc1 = pthread_mutex_init(&barrier->mutex, NULL);
+    rc2 = pthread_cond_init(&barrier->cond, NULL);
 
     barrier->count = count;
     barrier->waiting = 0;
     barrier->generation = 0;
 
-    return 0;
+    return rc1 != 0 ? rc1 : rc2;
 }
 
 static inline void rh_barrier_impl_wait(
@@ -44,11 +47,12 @@ static inline void rh_barrier_impl_wait(
         barrier->generation++;
         pthread_cond_broadcast(&barrier->cond);
     } else {
-        while (generation == barrier->generation)
+        while (generation == barrier->generation) {
             pthread_cond_wait(
                 &barrier->cond,
                 &barrier->mutex
             );
+        }
     }
 
     pthread_mutex_unlock(&barrier->mutex);
