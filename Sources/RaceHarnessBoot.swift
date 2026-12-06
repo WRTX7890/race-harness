@@ -2,17 +2,13 @@
 //  RaceHarnessBoot.swift — интеграция стенда гонки в iOS-приложение.
 //
 //  Подключение:
-//   1. Добавьте race_harness.c и race_harness.h в таргет приложения.
-//   2. В bridging header приложения добавьте: #include "race_harness.h"
-//      (создайте "<App>-Bridging-Header.h", если его нет: TARGETS →
-//       Build Settings → Objective-C Bridging Header).
-//   3. Добавьте этот файл в таргет.
-//   4. Приложение НЕ должно быть в sandbox (у вас уже есть рабочая сборка,
-//      в которой IOServiceOpen по IOSurfaceRoot проходит — требования те же).
+//   1. race_harness.c / race_harness.h / rh_barrier.h в таргет.
+//   2. Bridging header: #include "race_harness.h"
+//   3. Этот файл в таргет.
+//   4. Те же entitlements, что в рабочей сборке (IOServiceOpen проходит).
 //
-//  После паники устройство перезагружается: приложение запускаем снова,
-//  «Продолжить» продолжает sweep с персистенного состояния (race_state.txt),
-//  лог-хвост показывает, на какой итерации/задержке поймали.
+//  После паники устройство перезагружается: запускаем приложение снова,
+//  «Старт» продолжает sweep с персистенного состояния (race_state.txt).
 //
 
 import SwiftUI
@@ -28,33 +24,39 @@ final class RaceHarnessController: ObservableObject {
     private var worker: Thread?
     private var logTimer: Timer?
 
-    private var documentsDir: String {
+    // nonisolated: читается из фонового потока без предупреждений Swift 6.
+    nonisolated private var documentsDir: String {
         NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0]
     }
 
     func start(phase: String, iters: Int, delayMin: Int, delayMax: Int, delayStep: Int,
-               holdMs: Int, storm: Int, probe: Bool) {
+               holdMs: Int, storm: Int, regSpam: Int, postCloseUs: Int,
+               lockDuring: Int, probe: Bool) {
         guard !running else { return }
         running = true
         statusText = probe ? "калибровка селекторов…" : "гонка запущена"
 
         let cfg = RaceConfig(phase: phase, iters: iters,
                              delayMin: delayMin, delayMax: delayMax, delayStep: delayStep,
-                             holdMs: holdMs, storm: storm, probe: probe)
+                             holdMs: holdMs, storm: storm,
+                             regSpam: regSpam, postCloseUs: postCloseUs,
+                             lockDuring: lockDuring, probe: probe)
+
+        // Читаем каталог на MainActor ДО создания потока.
+        let dir = documentsDir
 
         let thread = Thread { [weak self] in
-            guard let self else { return }
-            let dir = self.documentsDir
             rh_init(dir)
             defer {
                 rh_deinit()
                 Task { @MainActor in
-                    self.running = false
-                    self.statusText = "остановлено"
+                    self?.running = false
+                    self?.statusText = "остановлено"
                 }
             }
+
             if cfg.probe {
-                rh_probe_selectors()
+                _ = rh_probe_selectors()
             } else {
                 var c = rh_cfg_t()
                 c.phase = cfg.rhPhase
@@ -65,7 +67,12 @@ final class RaceHarnessController: ObservableObject {
                 c.hold_ms = Int32(cfg.holdMs)
                 c.storm_threads = Int32(cfg.storm)
                 c.storm_ms = 300
-                rh_run(&c)
+                // Новые поля движка (рецепт GLM):
+                c.reg_spam = UInt64(cfg.regSpam)
+                c.post_close_us = UInt64(cfg.postCloseUs)
+                c.lock_during = Int32(cfg.lockDuring)
+                c.probe = 0
+                _ = rh_run(&c)
             }
         }
         thread.name = "race-worker"
@@ -92,7 +99,9 @@ final class RaceHarnessController: ObservableObject {
     private func startLogPolling() {
         logTimer?.invalidate()
         logTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            self?.refreshStatus()
+            Task { @MainActor in
+                self?.refreshStatus()
+            }
         }
     }
 
@@ -123,6 +132,9 @@ struct RaceConfig {
     let delayMin: Int, delayMax: Int, delayStep: Int
     let holdMs: Int
     let storm: Int
+    let regSpam: Int
+    let postCloseUs: Int
+    let lockDuring: Int
     let probe: Bool
 
     var rhPhase: rh_phase_t {
@@ -138,6 +150,7 @@ struct RaceConfig {
 
 struct RaceHarnessView: View {
     @StateObject private var ctl = RaceHarnessController()
+
     @State private var phase = "both"
     @State private var iters = 500
     @State private var delayMin = 0
@@ -145,6 +158,12 @@ struct RaceHarnessView: View {
     @State private var delayStep = 50
     @State private var holdMs = 50
     @State private var storm = 2
+
+    // Новые параметры (значения по умолчанию = безопасный одиночный прогон):
+    @State private var regSpam = 1        // 1 = одна вставка; 0 = безлимитный спам
+    @State private var postCloseUs = 700  // окно спама после close, мкс
+    @State private var lockDuring = 0     // потоков Lock/Unlock во время close
+
     @State private var probe = false
 
     var body: some View {
@@ -164,25 +183,47 @@ struct RaceHarnessView: View {
                     Stepper("шторм Lock/Unlock: \(storm) потока", value: $storm, in: 0...8)
                     Toggle("только калибровка (--probe)", isOn: $probe)
                 }
+
+                Section("Рецепт гонки (GLM)") {
+                    Stepper("reg-spam: \(regSpam == 0 ? "∞" : "\(regSpam)")",
+                            value: $regSpam, in: 0...64)
+                    Stepper("post-close: \(postCloseUs) мкс",
+                            value: $postCloseUs, in: 0...5_000, step: 50)
+                    Stepper("lock-during: \(lockDuring) потока",
+                            value: $lockDuring, in: 0...8)
+                } footer: {
+                    Text("reg-spam=0 — безлимитный спам register во время close и ещё "
+                       + "post-close мкс после него. lock-during — потоки Lock/Unlock "
+                       + "с начала итерации. Для 4/4-рецепта: inflight, reg-spam=0, "
+                       + "post-close=700, lock-during=4.")
+                        .font(.footnote)
+                }
+
                 Section {
                     Button(ctl.running ? "Стоп" : "Старт") {
-                        if ctl.running { ctl.stop() }
-                        else {
+                        if ctl.running {
+                            ctl.stop()
+                        } else {
                             ctl.start(phase: phase, iters: iters, delayMin: delayMin,
                                       delayMax: delayMax, delayStep: delayStep,
-                                      holdMs: holdMs, storm: storm, probe: probe)
+                                      holdMs: holdMs, storm: storm,
+                                      regSpam: regSpam, postCloseUs: postCloseUs,
+                                      lockDuring: lockDuring, probe: probe)
                         }
                     }
                     .foregroundColor(ctl.running ? .red : .green)
+
                     Button("Сбросить состояние (новый sweep)") { ctl.resetState() }
                 } footer: {
                     Text("После паники устройство само перезагрузится: запустите приложение "
                        + "и нажмите Старт — прогон продолжится с сохранённой итерации.")
                         .font(.footnote)
                 }
+
                 Section("Статус") {
                     Text(ctl.statusText).font(.footnote.monospaced())
                 }
+
                 Section("Лог (race_log.txt)") {
                     ForEach(ctl.logTail.reversed(), id: \.self) { line in
                         Text(line).font(.system(size: 10, design: .monospaced))
