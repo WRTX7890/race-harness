@@ -25,6 +25,18 @@ typedef struct {
     int storm_threads;
     int storm_ms;
     int hold_ms;
+
+    /*
+     * 1 = одна регистрация;
+     * 0 = неограниченный spam до close + post_close_us;
+     * N > 1 = максимум N вызовов.
+     */
+    uint64_t reg_spam;
+    uint64_t post_close_us;
+
+    /* Настоящие параллельные Lock/Unlock-потоки, 0..8. */
+    int lock_during;
+
     int probe;
 } rh_cfg_t;
 
@@ -65,3 +77,4 @@ uint64_t rh_current_delay_us(void);
 #endif
 
 #endif
+
