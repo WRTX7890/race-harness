@@ -4,11 +4,12 @@
 //  Подключение:
 //   1. race_harness.c / race_harness.h / rh_barrier.h в таргет.
 //   2. Bridging header: #include "race_harness.h"
-//   3. Этот файл в таргет.
+//   3. Этот файл + App.swift (@main) в таргет.
 //   4. Те же entitlements, что в рабочей сборке (IOServiceOpen проходит).
 //
-//  После паники устройство перезагружается: запускаем приложение снова,
-//  «Старт» продолжает sweep с персистенного состояния (race_state.txt).
+//  ВАЖНО: этот Swift рассчитан на race_harness.h, где в rh_cfg_t есть поля
+//  reg_spam, post_close_us, lock_during, probe. Если лежит старый .h без них —
+//  сборка упадёт на c.reg_spam = … (приведите .c/.h/.swift к одному комплекту).
 //
 
 import SwiftUI
@@ -159,7 +160,7 @@ struct RaceHarnessView: View {
     @State private var holdMs = 50
     @State private var storm = 2
 
-    // Новые параметры (значения по умолчанию = безопасный одиночный прогон):
+    // Новые параметры (дефолты = безопасный одиночный прогон):
     @State private var regSpam = 1        // 1 = одна вставка; 0 = безлимитный спам
     @State private var postCloseUs = 700  // окно спама после close, мкс
     @State private var lockDuring = 0     // потоков Lock/Unlock во время close
@@ -184,19 +185,21 @@ struct RaceHarnessView: View {
                     Toggle("только калибровка (--probe)", isOn: $probe)
                 }
 
-                Section("Рецепт гонки (GLM)") {
+                // Совместимая форма Section (без footer-замыкания у строкового init):
+                Section {
                     Stepper("reg-spam: \(regSpam == 0 ? "∞" : "\(regSpam)")",
                             value: $regSpam, in: 0...64)
                     Stepper("post-close: \(postCloseUs) мкс",
                             value: $postCloseUs, in: 0...5_000, step: 50)
                     Stepper("lock-during: \(lockDuring) потока",
                             value: $lockDuring, in: 0...8)
-                } footer: {
-                    Text("reg-spam=0 — безлимитный спам register во время close и ещё "
-                       + "post-close мкс после него. lock-during — потоки Lock/Unlock "
-                       + "с начала итерации. Для 4/4-рецепта: inflight, reg-spam=0, "
-                       + "post-close=700, lock-during=4.")
+                    Text("reg-spam=0 — спам register во время close и ещё \(postCloseUs) мкс "
+                       + "после него. lock-during — параллельные Lock/Unlock с начала итерации. "
+                       + "Для 4/4-рецепта: inflight, reg-spam=0, post-close=700, lock-during=4.")
                         .font(.footnote)
+                        .foregroundColor(.secondary)
+                } header: {
+                    Text("Рецепт гонки (GLM)")
                 }
 
                 Section {
@@ -214,10 +217,11 @@ struct RaceHarnessView: View {
                     .foregroundColor(ctl.running ? .red : .green)
 
                     Button("Сбросить состояние (новый sweep)") { ctl.resetState() }
-                } footer: {
+
                     Text("После паники устройство само перезагрузится: запустите приложение "
                        + "и нажмите Старт — прогон продолжится с сохранённой итерации.")
                         .font(.footnote)
+                        .foregroundColor(.secondary)
                 }
 
                 Section("Статус") {
